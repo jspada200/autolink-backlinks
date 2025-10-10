@@ -1,0 +1,28 @@
+{
+  "name": "autolink-backlinks",
+  "version": "1.0.0",
+  "description": "Vibe coded obsidian plugin to autogenerate backlinks as you type",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "build": "tsup main.ts --format cjs --shims --external obsidian --target es2020 --out-dir dist",
+    "dev": "tsup main.ts --format cjs --shims --external obsidian --target es2020 --out-dir dist --watch",
+    "dev:obsidian": "npm run build && cp dist/main.js main.js && cp manifest.json . && cp style.css ."
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jspada200/autolink-backlinks.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/jspada200/autolink-backlinks/issues"
+  },
+  "homepage": "https://github.com/jspada200/autolink-backlinks#readme",
+  "devDependencies": {
+    "obsidian": "^1.10.0",
+    "tsup": "^8.5.0",
+    "typescript": "^5.9.3"
+  }
+}
