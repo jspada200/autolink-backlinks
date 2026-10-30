@@ -18,7 +18,7 @@ mkdir -p "$PLUGIN_DIR"
 echo "📦 Installing plugin files..."
 cp dist/main.js "$PLUGIN_DIR/"
 cp manifest.json "$PLUGIN_DIR/"
-cp style.css "$PLUGIN_DIR/"
+cp styles.css "$PLUGIN_DIR/"
 
 # Create some test notes
 echo "📝 Creating test notes..."

@@ -7,7 +7,7 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "build": "tsup main.ts --format cjs --shims --external obsidian --target es2020 --out-dir dist",
     "dev": "tsup main.ts --format cjs --shims --external obsidian --target es2020 --out-dir dist --watch",
-    "dev:obsidian": "npm run build && cp dist/main.js main.js && cp manifest.json . && cp style.css ."
+    "dev:obsidian": "npm run build && cp dist/main.js main.js && cp manifest.json . && cp styles.css ."
   },
   "repository": {
     "type": "git",

@@ -17,16 +17,40 @@ A vibe coded Obsidian plugin that automatically wraps typed words in `[[ ]]` lin
 
 ### Installation
 
-1. **Download the plugin files**:
-   - `main.js` (compiled plugin)
-   - `manifest.json` (plugin metadata)
-   - `style.css` (optional styling)
+#### Option 1: BRAT (recommended)
 
-2. **Install in Obsidian**:
-   - Go to Settings → Community plugins
-   - Turn off "Safe mode" if enabled
-   - Click "Browse" and find "AutoLink Backlinks"
-   - Install and enable the plugin
+[BRAT](https://github.com/TfTHacker/obsidian42-brat) (Beta Reviewers Auto-update Tester) installs plugins straight from GitHub releases and keeps them up to date automatically.
+
+1. Install **BRAT** from Settings → Community plugins → Browse, then enable it.
+2. Open the command palette and run **BRAT: Add a beta plugin for testing**
+   (or go to Settings → BRAT → **Add Beta plugin**).
+3. Paste the repository URL: `https://github.com/jspada200/autolink-backlinks`
+4. Choose the latest version and click **Add Plugin**.
+5. Go to Settings → Community plugins and enable **AutoLink Backlinks**.
+
+BRAT checks for new releases on startup and can update the plugin automatically. You can also run **BRAT: Check for updates to all beta plugins and UPDATE** at any time.
+
+#### Option 2: Manual installation
+
+1. Download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/jspada200/autolink-backlinks/releases/latest).
+2. Create a folder `<your-vault>/.obsidian/plugins/autolink-backlinks/` and copy the three files into it.
+3. Restart Obsidian (or reload plugins), then enable **AutoLink Backlinks** in Settings → Community plugins.
+
+> The plugin is not yet listed in the Obsidian community plugin directory, so it can't be found via "Browse".
+
+### Releasing (maintainers)
+
+BRAT installs from GitHub releases, so each release must satisfy:
+
+- The release **tag** (no `v` prefix), the release **name**, and the `version` in `manifest.json` are identical (e.g. `1.0.0`).
+- Assets attached to the release: `main.js`, `manifest.json`, and `styles.css`.
+
+```bash
+# 1. Bump "version" in manifest.json and package.json, then:
+npm run build
+gh release create <version> dist/main.js manifest.json styles.css \
+  --title "<version>" --notes "Release notes here"
+```
 
 ### Basic Usage
 
@@ -226,7 +250,7 @@ AutoLink: Found match! "Daily Notes Journal" -> "Daily Notes Journal"
 autolink-backlinks/
 ├── main.ts              # Main plugin code
 ├── manifest.json        # Plugin metadata
-├── style.css           # Optional styling
+├── styles.css          # Optional styling
 ├── package.json         # Dependencies and scripts
 ├── setup-test-vault.sh # Test vault setup script
 └── README.md           # Complete documentation

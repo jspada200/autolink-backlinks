@@ -16,7 +16,7 @@ npm run build
 echo "📋 Copying files..."
 cp dist/main.js dist-package/
 cp manifest.json dist-package/
-cp style.css dist-package/
+cp styles.css dist-package/
 cp README.md dist-package/
 
 # Create installation instructions
@@ -28,7 +28,7 @@ cat > dist-package/INSTALL.md << 'EOF'
 1. **Download the plugin files**:
    - `main.js` (compiled plugin)
    - `manifest.json` (plugin metadata)
-   - `style.css` (optional styling)
+   - `styles.css` (optional styling)
 
 2. **Install in Obsidian**:
    - Open Obsidian
@@ -70,7 +70,7 @@ echo ""
 echo "📋 Package contents:"
 echo "  - main.js (compiled plugin)"
 echo "  - manifest.json (plugin metadata)"
-echo "  - style.css (optional styling)"
+echo "  - styles.css (optional styling)"
 echo "  - README.md (documentation)"
 echo "  - INSTALL.md (installation instructions)"
 echo ""
