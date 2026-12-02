@@ -1,7 +1,7 @@
 {
     "id": "autolink-backlinks",
     "name": "AutoLink Backlinks",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "minAppVersion": "1.5.0",
     "description": "Smart multi-word auto-linking: automatically wraps typed phrases in [[ ]] links, checking the last N words for matches.",
     "author": "James Spadafora",

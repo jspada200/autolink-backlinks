@@ -11,6 +11,7 @@ A vibe coded Obsidian plugin that automatically wraps typed words in `[[ ]]` lin
 - **Code Block Awareness**: Ignores text inside code blocks and inline code
 - **Configurable Triggers**: Customize which characters trigger auto-linking
 - **Case Sensitivity**: Choose between case-sensitive or case-insensitive matching
+- **Tag manager**: Exclude words you never want linked, add extra backlinks, and browse everything that can be tagged
 - **Real-time Indexing**: Automatically updates when notes are created, renamed, or deleted
 
 ## 🚀 Quick Start
@@ -91,6 +92,7 @@ Access settings via **Settings → Community plugins → AutoLink Backlinks**:
 | **Case-sensitive matching** | Match exact case vs. ignore case | ❌ Case-insensitive |
 | **Include existing placeholder links** | Auto-link words matching existing `[[placeholder]]` links | ✅ Enabled |
 | **Maximum words to check** | How many words to check for matches (1-5) | 3 |
+| **Tag manager** | Exclude words, add extra backlinks, and search everything that can be tagged | Empty |
 
 ## 🧪 Testing & Development
 
@@ -206,6 +208,18 @@ Customize which characters trigger auto-linking:
 - **Case-insensitive** (default): "relay" matches "Relay", "RELAY", etc.
 - **Case-sensitive**: Only exact case matches
 
+### Tag manager
+
+Some words keep turning into links because a note, alias, or existing `[[placeholder]]` uses that word. A short word such as `get` is a common case: once `[[get]]` exists anywhere in the vault, typing `get` links it again.
+
+The **Tag manager** section of the settings controls that list:
+
+- **Exclude a word** to stop it from ever being auto-linked. `get`, `Get`, and a pasted `[[get]]` are the same exclusion when matching is case-insensitive. Remove an exclusion to allow that word again.
+- **Add a backlink** to link a word even when no note has that name. Remove deletes only that extra entry. A real note with the same name can still be linked until you exclude the word.
+- **Words that can be tagged** lists note titles, aliases, placeholders, and extra backlinks. Search for a word and choose **Exclude** to take it off the list.
+
+Exclusions are applied every time the index rebuilds, so a leftover `[[get]]` in a note cannot put `get` back on the list. Existing links already in your notes are left as they are.
+
 ### Code Block Handling
 
 The plugin intelligently ignores:
@@ -224,6 +238,7 @@ The plugin intelligently ignores:
 2. **Wrong links created**:
    - Check case sensitivity setting
    - Verify note titles and aliases
+   - Open **Tag manager** and exclude the word (for example `get`)
    - Look at debug console output
 
 3. **Performance issues**:
@@ -249,6 +264,8 @@ AutoLink: Found match! "Daily Notes Journal" -> "Daily Notes Journal"
 ```
 autolink-backlinks/
 ├── main.ts              # Main plugin code
+├── tag-manager.ts       # Exclusion list, extra backlinks, and taggable-word rules
+├── tag-manager.test.ts  # Tests for those rules
 ├── manifest.json        # Plugin metadata
 ├── styles.css          # Optional styling
 ├── package.json         # Dependencies and scripts
@@ -269,6 +286,7 @@ npm run dev:obsidian    # Build and copy to test vault
 - **AutoLinkPlugin**: Main plugin class
 - **AutoLinkSettingTab**: Settings UI
 - **Title Index**: Map of normalized titles to canonical titles (includes placeholders)
+- **Tag manager**: Excluded words and extra backlinks applied on top of that index
 - **Multi-Word Detection**: Logic for checking last N words for phrase matches
 - **Phrase Matching**: Longest-match-wins algorithm
 - **Trigger Detection**: Character-based activation

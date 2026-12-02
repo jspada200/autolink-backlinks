@@ -2,13 +2,26 @@ import {
     App,
     Editor,
     MarkdownView,
-    Modal,
     Notice,
     Plugin,
     PluginSettingTab,
     Setting,
-    TFile
+    TextComponent,
   } from "obsidian";
+  import {
+    addTerm,
+    applyTagRules,
+    backlinkMessage,
+    exclusionMessage,
+    filterTaggableTerms,
+    isExcludedTerm,
+    listTaggableTerms,
+    normalizeTerm,
+    removeTerm,
+    resolveLinkTarget,
+    sanitizeTermList,
+    type TagTerm,
+  } from "./tag-manager";
   
   /** ---------------- Settings ---------------- */
   interface AutoLinkSettings {
@@ -19,6 +32,8 @@ import {
     caseSensitive: boolean; // match behavior; inserted title still uses canonical note title
     linkNonExisting: boolean; // include existing [[placeholder]] links in auto-linking
     maxWordsToCheck: number; // maximum number of words to check for matches
+    excludedTerms: string[]; // words and phrases that must never be auto-linked
+    extraTerms: string[]; // backlinks to add even when no note has that name
   }
   
   const DEFAULT_SETTINGS: AutoLinkSettings = {
@@ -29,6 +44,8 @@ import {
     caseSensitive: false,
     linkNonExisting: true, // Default to creating links for non-existing notes
     maxWordsToCheck: 3, // Check up to 3 words for matches
+    excludedTerms: [],
+    extraTerms: [],
   };
 
   // Debug flag - set to true for development testing
@@ -95,8 +112,7 @@ import {
       const files = this.app.vault.getMarkdownFiles();
       const newIndex: Map<string, string> = new Map();
 
-      const normalize = (s: string) =>
-        this.settings.caseSensitive ? s : s.toLowerCase();
+      const normalize = (s: string) => normalizeTerm(s, this.settings.caseSensitive);
 
       for (const file of files) {
         const title = file.basename; // canonical title
@@ -139,8 +155,23 @@ import {
         }
       }
 
-      this.titleIndex = newIndex;
-      if (DEBUG) console.log(`AutoLink: Index rebuilt with ${newIndex.size} entries`);
+      // Apply exclusions after the vault scan so a leftover [[get]] cannot
+      // put that word back into the set of words that can be tagged.
+      this.titleIndex = applyTagRules(
+        newIndex,
+        this.settings.extraTerms,
+        this.settings.excludedTerms,
+        this.settings.caseSensitive
+      );
+      if (DEBUG) console.log(`AutoLink: Index rebuilt with ${this.titleIndex.size} entries`);
+    }
+
+    getTaggableTerms(): TagTerm[] {
+      return listTaggableTerms(this.titleIndex);
+    }
+
+    async reloadTagIndex(): Promise<void> {
+      await this.rebuildIndex();
     }
   
     private isWordChar(ch: string): boolean {
@@ -225,46 +256,60 @@ import {
       // Check each phrase from longest to shortest
       for (let i = lastWords.length; i > 0; i--) {
         const phrase = lastWords.slice(-i).join(' ');
-        const normalizedPhrase = this.settings.caseSensitive ? phrase : phrase.toLowerCase();
+        const normalizedPhrase = normalizeTerm(phrase, this.settings.caseSensitive);
         
         if (DEBUG) console.log(`AutoLink: Checking phrase "${phrase}" (normalized: "${normalizedPhrase}")`);
         
-        const canonical = this.titleIndex.get(normalizedPhrase);
-        if (canonical) {
-          if (DEBUG) console.log(`AutoLink: Found match! "${phrase}" -> "${canonical}"`);
-          
-          // Calculate the position of this phrase in the text
-          const phraseStart = textBeforeCursor.lastIndexOf(phrase);
-          const phraseEnd = phraseStart + phrase.length;
-          
-          // Skip if already inside [[...]] or code
-          if (this.wordAlreadyLinked(lineText, phraseStart, phraseEnd)) {
-            if (DEBUG) console.log(`AutoLink: Phrase "${phrase}" already linked, skipping`);
-            continue;
+        const canonical = resolveLinkTarget(
+          phrase,
+          this.titleIndex,
+          this.settings.excludedTerms,
+          this.settings.caseSensitive
+        );
+        if (!canonical) {
+          if (DEBUG && isExcludedTerm(phrase, this.settings.excludedTerms, this.settings.caseSensitive)) {
+            console.log(`AutoLink: Phrase "${phrase}" is excluded, skipping`);
           }
-          if (this.inFencedCode(view, cursor.line, phraseStart)) {
-            if (DEBUG) console.log(`AutoLink: Phrase "${phrase}" in fenced code, skipping`);
-            continue;
-          }
-          if (this.inInlineCode(editor, cursor.line, phraseStart)) {
-            if (DEBUG) console.log(`AutoLink: Phrase "${phrase}" in inline code, skipping`);
-            continue;
-          }
-
-          // Replace the phrase with [[canonical]]
-          editor.replaceRange(`[[${canonical}]] `, 
-            { line: cursor.line, ch: phraseStart }, 
-            { line: cursor.line, ch: phraseEnd }
-          );
-          return; // Found a match, stop checking
+          continue;
         }
+
+        if (DEBUG) console.log(`AutoLink: Found match! "${phrase}" -> "${canonical}"`);
+
+        // Calculate the position of this phrase in the text
+        const phraseStart = textBeforeCursor.lastIndexOf(phrase);
+        const phraseEnd = phraseStart + phrase.length;
+
+        // Skip if already inside [[...]] or code
+        if (this.wordAlreadyLinked(lineText, phraseStart, phraseEnd)) {
+          if (DEBUG) console.log(`AutoLink: Phrase "${phrase}" already linked, skipping`);
+          continue;
+        }
+        if (this.inFencedCode(view, cursor.line, phraseStart)) {
+          if (DEBUG) console.log(`AutoLink: Phrase "${phrase}" in fenced code, skipping`);
+          continue;
+        }
+        if (this.inInlineCode(editor, cursor.line, phraseStart)) {
+          if (DEBUG) console.log(`AutoLink: Phrase "${phrase}" in inline code, skipping`);
+          continue;
+        }
+
+        // Replace the phrase with [[canonical]]
+        editor.replaceRange(`[[${canonical}]] `,
+          { line: cursor.line, ch: phraseStart },
+          { line: cursor.line, ch: phraseEnd }
+        );
+        return; // Found a match, stop checking
       }
       
       if (DEBUG) console.log(`AutoLink: No matches found for any phrase`);
     }
   
     async loadSettings() {
-      this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+      const data = await this.loadData();
+      this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
+      const caseSensitive = this.settings.caseSensitive;
+      this.settings.excludedTerms = sanitizeTermList(this.settings.excludedTerms, caseSensitive);
+      this.settings.extraTerms = sanitizeTermList(this.settings.extraTerms, caseSensitive);
     }
   
     async saveSettings() {
@@ -338,8 +383,11 @@ import {
           t.setValue(this.plugin.settings.caseSensitive)
             .onChange(async (v) => {
               this.plugin.settings.caseSensitive = v;
+              this.plugin.settings.excludedTerms = sanitizeTermList(this.plugin.settings.excludedTerms, v);
+              this.plugin.settings.extraTerms = sanitizeTermList(this.plugin.settings.extraTerms, v);
               await this.plugin.saveSettings();
-              this.plugin.scheduleIndexRebuild(); // rebuild index to honor new normalization
+              await this.plugin.reloadTagIndex();
+              this.refreshTagLists();
             })
         );
 
@@ -351,7 +399,8 @@ import {
             .onChange(async (v) => {
               this.plugin.settings.linkNonExisting = v;
               await this.plugin.saveSettings();
-              this.plugin.scheduleIndexRebuild(); // rebuild index to include/exclude placeholders
+              await this.plugin.reloadTagIndex();
+              this.refreshTagLists();
               new Notice(v ? "Will include existing placeholder links" : "Only links existing notes", 1500);
             })
         );
@@ -369,6 +418,223 @@ import {
               new Notice(`Will check up to ${v} words for matches`, 1500);
             })
         );
+
+      this.renderTagManager(containerEl);
+    }
+
+    private excludeInput: TextComponent | null = null;
+    private backlinkInput: TextComponent | null = null;
+    private excludedListEl: HTMLElement | null = null;
+    private extraListEl: HTMLElement | null = null;
+    private indexedListEl: HTMLElement | null = null;
+    private indexedCountEl: HTMLElement | null = null;
+    private tagSearch = "";
+
+    private renderTagManager(containerEl: HTMLElement): void {
+      new Setting(containerEl)
+        .setName("Tag manager")
+        .setDesc("Choose which words become [[backlinks]]. Exclude a word such as \"get\" to stop it from being linked while you type. Add a backlink when a word should be linked even if no note has that name.")
+        .setHeading();
+
+      new Setting(containerEl)
+        .setName("Exclude a word")
+        .setDesc("Excluded words and phrases are never wrapped in [[ ]]. Paste a link such as [[get]] to exclude that word.")
+        .addText((text) => {
+          this.excludeInput = text;
+          text.setPlaceholder("get");
+          text.inputEl.addEventListener("keydown", (event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            void this.commitExcluded(text.getValue());
+          });
+        })
+        .addButton((button) =>
+          button
+            .setButtonText("Exclude")
+            .setCta()
+            .onClick(() => {
+              void this.commitExcluded(this.excludeInput?.getValue() ?? "");
+            })
+        );
+
+      this.excludedListEl = containerEl.createDiv({ cls: "autolink-tag-results" });
+
+      new Setting(containerEl)
+        .setName("Add a backlink")
+        .setDesc("Always auto-link this word or phrase. Removing it here deletes only this extra entry, not a real note of the same name.")
+        .addText((text) => {
+          this.backlinkInput = text;
+          text.setPlaceholder("machine learning");
+          text.inputEl.addEventListener("keydown", (event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            void this.commitBacklink(text.getValue());
+          });
+        })
+        .addButton((button) =>
+          button
+            .setButtonText("Add")
+            .setCta()
+            .onClick(() => {
+              void this.commitBacklink(this.backlinkInput?.getValue() ?? "");
+            })
+        );
+
+      this.extraListEl = containerEl.createDiv({ cls: "autolink-tag-results" });
+
+      new Setting(containerEl)
+        .setName("Words that can be tagged")
+        .setDesc("Notes, aliases, placeholders, and backlinks you added. Exclude a word to take it off this list.")
+        .addText((text) => {
+          text
+            .setPlaceholder("Search")
+            .setValue(this.tagSearch)
+            .onChange((value) => {
+              this.tagSearch = value;
+              this.renderIndexedTerms();
+            });
+        });
+
+      this.indexedCountEl = containerEl.createDiv({ cls: "autolink-tag-count" });
+      this.indexedListEl = containerEl.createDiv({ cls: "autolink-tag-results" });
+      this.refreshTagLists();
+    }
+
+    private refreshTagLists(): void {
+      this.renderExcludedTerms();
+      this.renderExtraTerms();
+      this.renderIndexedTerms();
+    }
+
+    private renderExcludedTerms(): void {
+      const list = this.excludedListEl;
+      if (!list) return;
+      list.empty();
+      const terms = this.plugin.settings.excludedTerms;
+      if (terms.length === 0) {
+        list.createDiv({ cls: "setting-item-description", text: "No excluded words." });
+        return;
+      }
+      for (const term of terms) {
+        new Setting(list)
+          .setClass("autolink-tag-row")
+          .setName(term)
+          .setDesc("Not tagged. Remove to allow it again.")
+          .addButton((button) =>
+            button
+              .setButtonText("Remove")
+              .setWarning()
+              .onClick(() => {
+                void this.restoreExcluded(term);
+              })
+          );
+      }
+    }
+
+    private renderExtraTerms(): void {
+      const list = this.extraListEl;
+      if (!list) return;
+      list.empty();
+      const terms = this.plugin.settings.extraTerms;
+      if (terms.length === 0) {
+        list.createDiv({ cls: "setting-item-description", text: "No extra backlinks." });
+        return;
+      }
+      for (const term of terms) {
+        new Setting(list)
+          .setClass("autolink-tag-row")
+          .setName(term)
+          .setDesc(`Links as [[${term}]]`)
+          .addButton((button) =>
+            button
+              .setButtonText("Remove")
+              .setWarning()
+              .onClick(() => {
+                void this.removeBacklink(term);
+              })
+          );
+      }
+    }
+
+    private renderIndexedTerms(): void {
+      const list = this.indexedListEl;
+      const countEl = this.indexedCountEl;
+      if (!list || !countEl) return;
+      list.empty();
+      const { matches, total } = filterTaggableTerms(this.plugin.getTaggableTerms(), this.tagSearch);
+      if (total === 0) {
+        countEl.setText(this.tagSearch.trim() ? "No matching words." : "Nothing can be tagged yet.");
+        return;
+      }
+      const noun = total === 1 ? "word" : "words";
+      countEl.setText(
+        total > matches.length
+          ? `Showing ${matches.length} of ${total} ${noun}. Search to narrow the list.`
+          : `${total} ${noun} can be tagged.`
+      );
+      for (const term of matches) {
+        const same = term.trigger.toLowerCase() === term.target.toLowerCase();
+        new Setting(list)
+          .setClass("autolink-tag-row")
+          .setName(term.trigger)
+          .setDesc(same ? `Links as [[${term.target}]]` : `Links to [[${term.target}]]`)
+          .addButton((button) =>
+            button.setButtonText("Exclude").onClick(() => {
+              void this.commitExcluded(term.trigger);
+            })
+          );
+      }
+    }
+
+    private async commitExcluded(raw: string): Promise<void> {
+      const caseSensitive = this.plugin.settings.caseSensitive;
+      const change = addTerm(this.plugin.settings.excludedTerms, raw, caseSensitive);
+      new Notice(exclusionMessage(change), 1600);
+      if (change.status !== "added") return;
+      this.plugin.settings.excludedTerms = change.terms;
+      this.plugin.settings.extraTerms = removeTerm(this.plugin.settings.extraTerms, change.term, caseSensitive);
+      if (
+        this.excludeInput &&
+        normalizeTerm(this.excludeInput.getValue(), caseSensitive) === normalizeTerm(change.term, caseSensitive)
+      ) {
+        this.excludeInput.setValue("");
+      }
+      await this.persistTagLists();
+    }
+
+    private async restoreExcluded(term: string): Promise<void> {
+      const caseSensitive = this.plugin.settings.caseSensitive;
+      this.plugin.settings.excludedTerms = removeTerm(this.plugin.settings.excludedTerms, term, caseSensitive);
+      new Notice(`"${term}" can be tagged again`, 1600);
+      await this.persistTagLists();
+    }
+
+    private async commitBacklink(raw: string): Promise<void> {
+      const caseSensitive = this.plugin.settings.caseSensitive;
+      const change = addTerm(this.plugin.settings.extraTerms, raw, caseSensitive);
+      new Notice(backlinkMessage(change), 1600);
+      if (change.status !== "added") return;
+      this.plugin.settings.extraTerms = change.terms;
+      this.plugin.settings.excludedTerms = removeTerm(
+        this.plugin.settings.excludedTerms,
+        change.term,
+        caseSensitive
+      );
+      this.backlinkInput?.setValue("");
+      await this.persistTagLists();
+    }
+
+    private async removeBacklink(term: string): Promise<void> {
+      const caseSensitive = this.plugin.settings.caseSensitive;
+      this.plugin.settings.extraTerms = removeTerm(this.plugin.settings.extraTerms, term, caseSensitive);
+      new Notice(`Removed backlink "${term}"`, 1600);
+      await this.persistTagLists();
+    }
+
+    private async persistTagLists(): Promise<void> {
+      await this.plugin.saveSettings();
+      await this.plugin.reloadTagIndex();
+      this.refreshTagLists();
     }
   }
   

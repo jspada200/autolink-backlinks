@@ -1,10 +1,10 @@
 {
   "name": "autolink-backlinks",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Vibe coded obsidian plugin to autogenerate backlinks as you type",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tag-manager.test.ts",
     "build": "tsup main.ts --format cjs --shims --external obsidian --target es2020 --out-dir dist",
     "dev": "tsup main.ts --format cjs --shims --external obsidian --target es2020 --out-dir dist --watch",
     "dev:obsidian": "npm run build && cp dist/main.js main.js && cp manifest.json . && cp styles.css ."
